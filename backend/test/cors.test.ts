@@ -5,18 +5,18 @@ import {
   createCorsMiddleware,
   isLoopbackApiHost,
   trustedExpoWebOrigins,
-} from "../server/_core/cors";
+} from "../app/server/_core/cors";
 import {
   clearLegacySessionCookie,
   currentSessionCookie,
   getLegacySessionCookieOptions,
   getSessionCookieName,
   getSessionCookieOptions,
-} from "../server/_core/cookies";
+} from "../app/server/_core/cookies";
 import {
   LEGACY_COOKIE_NAME,
   SESSION_COOKIE_SUFFIX,
-} from "../shared/const";
+} from "../app/shared/const";
 
 let server: Server | null = null;
 
