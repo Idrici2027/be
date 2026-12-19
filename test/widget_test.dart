@@ -18,7 +18,7 @@ void main() {
       TextDirection.rtl,
     );
     expect(find.text('MANTIQ AL-TAYR'), findsOneWidget);
-    expect(find.text('﴿وَعُلِّمْنَا مَنطِقَ الطَّيْرِ﴾'), findsOneWidget);
+    expect(find.text('عُلِّمْنَا مَنطِقَ الطَّيْرِ'), findsOneWidget);
     expect(find.text('استكشف الصوت، واكتشف أنماطه'), findsOneWidget);
     expect(find.byKey(const Key('spectrum-3d-view')), findsOneWidget);
     expect(find.byKey(const Key('record-control')), findsOneWidget);
