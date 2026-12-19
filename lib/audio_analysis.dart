@@ -1,23 +1,30 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// A compact, dependency-free analysis of PCM WAV recordings.
+/// A measured, compact spectrum derived from a 16-bit PCM WAV recording.
 ///
-/// [frames] contains time slices; each slice contains normalized magnitudes
-/// from low to high frequency. No synthetic audio values are generated.
+/// [frames] contains time slices of normalized magnitudes for drawing only;
+/// peak/RMS fields retain absolute dBFS measurements from the PCM samples.
 class AudioSpectrum {
   const AudioSpectrum({
     required this.frames,
     required this.sampleRate,
     required this.duration,
+    required this.peakFrequencyHz,
+    required this.peakLevelDbfs,
+    required this.rmsDbfs,
   });
 
   final List<List<double>> frames;
   final int sampleRate;
   final Duration duration;
+  final double? peakFrequencyHz;
+  final double? peakLevelDbfs;
+  final double? rmsDbfs;
 
   int get binCount => frames.isEmpty ? 0 : frames.first.length;
   double get maximumFrequency => sampleRate / 2;
+  bool get hasSignal => peakLevelDbfs != null;
 }
 
 class WavSpectrumAnalyzer {
@@ -27,8 +34,8 @@ class WavSpectrumAnalyzer {
   static const int _binCount = 64;
   static const int _maximumFrames = 32;
 
-  /// Parses 16-bit integer PCM WAV data and returns a real, normalized
-  /// short-time spectrum. Unsupported/corrupt audio is rejected explicitly.
+  /// Parses 16-bit integer PCM WAV data and returns a real short-time spectrum.
+  /// Unsupported or corrupt input is rejected instead of fabricating results.
   static AudioSpectrum analyze(Uint8List bytes) {
     if (bytes.length < 44 ||
         _fourCc(bytes, 0) != 'RIFF' ||
@@ -37,6 +44,10 @@ class WavSpectrumAnalyzer {
     }
 
     final view = ByteData.sublistView(bytes);
+    final declaredRiffLength = view.getUint32(4, Endian.little);
+    if (declaredRiffLength > bytes.length - 8) {
+      throw const FormatException('ملف WAV مبتور أو تالف.');
+    }
     int? format;
     int? channels;
     int? sampleRate;
@@ -49,6 +60,9 @@ class WavSpectrumAnalyzer {
       final id = _fourCc(bytes, cursor);
       final length = view.getUint32(cursor + 4, Endian.little);
       final start = cursor + 8;
+      if (start + length > bytes.length) {
+        throw const FormatException('يحتوي WAV على كتلة بيانات مبتورة.');
+      }
       final end = math.min(bytes.length, start + length).toInt();
       if (id == 'fmt ' && end - start >= 16) {
         format = view.getUint16(start, Endian.little);
@@ -66,11 +80,11 @@ class WavSpectrumAnalyzer {
         channels == null ||
         channels < 1 ||
         sampleRate == null ||
+        sampleRate <= 0 ||
         bitsPerSample != 16 ||
         dataOffset == null ||
         dataLength == null) {
-      throw const FormatException(
-          'يُدعم تحليل تسجيل WAV بصيغة PCM ‏16-bit فقط.');
+      throw const FormatException('يُدعم تحليل WAV بصيغة PCM ‏16-bit فقط.');
     }
 
     final bytesPerFrame = channels * 2;
@@ -79,11 +93,23 @@ class WavSpectrumAnalyzer {
       throw const FormatException('لا يحتوي التسجيل على بيانات صوتية.');
     }
 
+    // Measure RMS across the complete recording without keeping a second copy
+    // of the decoded samples in memory.
+    var squaredSum = 0.0;
+    for (var frame = 0; frame < sampleCount; frame++) {
+      final sample = _readFrame(view, dataOffset, frame, channels);
+      squaredSum += sample * sample;
+    }
+    final rms = math.sqrt(squaredSum / sampleCount);
+    final rmsDbfs = rms > 1e-12 ? _toDbfs(rms) : null;
+
     final possibleFrames = math.max(1, sampleCount ~/ _fftSize).toInt();
     final frameCount = math.min(_maximumFrames, possibleFrames).toInt();
     final maxStart = math.max(0, sampleCount - _fftSize).toInt();
     final rawFrames = <List<double>>[];
     var globalMax = 0.0;
+    var peakAmplitude = 0.0;
+    var peakFrequencyHz = 0.0;
 
     for (var frameIndex = 0; frameIndex < frameCount; frameIndex++) {
       final startSample = frameCount == 1
@@ -91,56 +117,98 @@ class WavSpectrumAnalyzer {
           : (maxStart * frameIndex / (frameCount - 1)).round();
       final real = List<double>.filled(_fftSize, 0);
       final imaginary = List<double>.filled(_fftSize, 0);
+      var windowSum = 0.0;
 
       for (var i = 0; i < _fftSize; i++) {
         final sampleIndex = startSample + i;
         if (sampleIndex >= sampleCount) break;
-        var sample = 0.0;
-        for (var channel = 0; channel < channels; channel++) {
-          final offset = dataOffset + sampleIndex * bytesPerFrame + channel * 2;
-          sample += view.getInt16(offset, Endian.little) / 32768.0;
-        }
-        sample /= channels;
         final window = 0.5 - 0.5 * math.cos(2 * math.pi * i / (_fftSize - 1));
-        real[i] = sample * window;
+        real[i] = _readFrame(view, dataOffset, sampleIndex, channels) * window;
+        windowSum += window;
       }
 
       _fft(real, imaginary);
-      final magnitudes = List<double>.filled(_binCount, 0);
+      final linearMagnitudes = List<double>.filled(_fftSize ~/ 2, 0);
+      var framePeakBin = 0;
+      var framePeakAmplitude = 0.0;
+      for (var bin = 1; bin < _fftSize ~/ 2; bin++) {
+        final magnitude =
+            math.sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin]);
+        linearMagnitudes[bin] = magnitude;
+        final amplitude = windowSum == 0 ? 0.0 : 2 * magnitude / windowSum;
+        if (amplitude > framePeakAmplitude) {
+          framePeakAmplitude = amplitude;
+          framePeakBin = bin;
+        }
+      }
+      // Interpolate only after every FFT bin exists; otherwise the right
+      // neighbour is still zero and biases the estimated frequency.
+      if (framePeakAmplitude > peakAmplitude) {
+        peakAmplitude = framePeakAmplitude;
+        final offset = _parabolicPeakOffset(linearMagnitudes, framePeakBin);
+        peakFrequencyHz = (framePeakBin + offset) * sampleRate / _fftSize;
+      }
+
+      final buckets = List<double>.filled(_binCount, 0);
       for (var bucket = 0; bucket < _binCount; bucket++) {
         final first = 1 + (bucket * (_fftSize ~/ 2 - 1) ~/ _binCount);
         final last = 1 + ((bucket + 1) * (_fftSize ~/ 2 - 1) ~/ _binCount);
         var sum = 0.0;
         var count = 0;
         for (var bin = first; bin < math.max(first + 1, last).toInt(); bin++) {
-          final magnitude = math
-              .sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin]);
-          sum += magnitude;
+          sum += linearMagnitudes[bin];
           count++;
         }
         final value = count == 0 ? 0.0 : sum / count;
-        magnitudes[bucket] = value;
+        buckets[bucket] = value;
         if (value > globalMax) globalMax = value;
       }
-      rawFrames.add(magnitudes);
+      rawFrames.add(buckets);
     }
 
-    if (globalMax <= 1e-12) {
-      throw const FormatException(
-          'لم يُعثر على إشارة صوتية قابلة للتحليل في التسجيل.');
-    }
-
-    final normalized = rawFrames
+    final normalization = globalMax > 1e-12 ? globalMax : 1.0;
+    final relativeFrames = rawFrames
         .map((frame) =>
-            frame.map((value) => value / globalMax).toList(growable: false))
+            frame.map((value) => value / normalization).toList(growable: false))
         .toList(growable: false);
     final durationMicros =
         (sampleCount * Duration.microsecondsPerSecond / sampleRate).round();
+
     return AudioSpectrum(
-      frames: normalized,
+      frames: relativeFrames,
       sampleRate: sampleRate,
       duration: Duration(microseconds: durationMicros),
+      peakFrequencyHz: peakAmplitude > 1e-12 ? peakFrequencyHz : null,
+      peakLevelDbfs: peakAmplitude > 1e-12 ? _toDbfs(peakAmplitude) : null,
+      rmsDbfs: rmsDbfs,
     );
+  }
+
+  static double _readFrame(
+    ByteData view,
+    int dataOffset,
+    int frame,
+    int channels,
+  ) {
+    var sum = 0.0;
+    for (var channel = 0; channel < channels; channel++) {
+      final offset = dataOffset + frame * channels * 2 + channel * 2;
+      sum += view.getInt16(offset, Endian.little) / 32768.0;
+    }
+    return sum / channels;
+  }
+
+  static double _toDbfs(double amplitude) =>
+      20 * math.log(amplitude.clamp(1e-12, 1.0)) / math.ln10;
+
+  static double _parabolicPeakOffset(List<double> magnitudes, int bin) {
+    if (bin <= 1 || bin >= magnitudes.length - 1) return 0;
+    final left = math.log(math.max(magnitudes[bin - 1], 1e-18));
+    final center = math.log(math.max(magnitudes[bin], 1e-18));
+    final right = math.log(math.max(magnitudes[bin + 1], 1e-18));
+    final denominator = left - 2 * center + right;
+    if (denominator.abs() < 1e-12) return 0;
+    return (0.5 * (left - right) / denominator).clamp(-0.5, 0.5).toDouble();
   }
 
   static String _fourCc(Uint8List bytes, int offset) =>
