@@ -11,7 +11,7 @@ class HeroSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          '﴿وَعُلِّمْنَا مَنطِقَ الطَّيْرِ﴾',
+          'عُلِّمْنَا مَنطِقَ الطَّيْرِ',
           key: Key('quran-verse'),
           textAlign: TextAlign.start,
           style: TextStyle(
