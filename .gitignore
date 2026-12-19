@@ -6,6 +6,7 @@ build/
 .flutter-plugins-dependencies
 android/.gradle/
 android/local.properties
+android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
 android/gradlew
 android/gradlew.bat
 android/gradle/wrapper/gradle-wrapper.jar

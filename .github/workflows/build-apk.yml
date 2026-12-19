@@ -1,4 +1,4 @@
-name: Build BE App Android APK
+name: Build Mantiq Al-Tayr Android APK
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Build BE App APK
+    name: Build Mantiq Al-Tayr APK
     runs-on: ubuntu-latest
 
     steps:
@@ -58,6 +58,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BE-App-APK
+          name: Mantiq-Al-Tayr-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
