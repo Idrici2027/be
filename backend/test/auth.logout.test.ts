@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { appRouter } from "../server/routers";
-import type { TrpcContext } from "../server/_core/context";
-import { getSessionCookieName } from "../server/_core/cookies";
+import { appRouter } from "../app/server/routers";
+import type { TrpcContext } from "../app/server/_core/context";
+import { getSessionCookieName } from "../app/server/_core/cookies";
 
 type CookieCall = {
   name: string;

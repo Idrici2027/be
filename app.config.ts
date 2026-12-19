@@ -31,8 +31,8 @@ const env = {
   appName: "BE App",
   appSlug: "beapp",
   // S3 URL of the app logo - set this to the URL returned by generate_image when creating custom logo
-  // Leave empty to use the default icon from assets/images/icon.png
-  logoUrl: "./assets/images/icon.png",
+  // Keep the committed project icon under frontend/assets/images.
+  logoUrl: "./frontend/assets/images/icon.png",
   scheme: schemeFromBundleId,
   iosBundleId: bundleId,
   androidPackage: bundleId,
@@ -63,10 +63,10 @@ const config: ExpoConfig & { logoUrl: string } = {
   name: env.appName,
   slug: env.appSlug,
   version: "1.0.0",
-  logoUrl: "./assets/images/icon.png",
+  logoUrl: "./frontend/assets/images/icon.png",
   extra: publicRuntime,
   orientation: "portrait",
-  icon: "./assets/images/icon.png",
+  icon: "./frontend/assets/images/icon.png",
   scheme: env.scheme,
   userInterfaceStyle: "dark",
   ios: {
@@ -79,9 +79,9 @@ const config: ExpoConfig & { logoUrl: string } = {
   android: {
     adaptiveIcon: {
       backgroundColor: "#121417",
-      foregroundImage: "./assets/images/android-icon-foreground.png",
-      backgroundImage: "./assets/images/android-icon-background.png",
-      monochromeImage: "./assets/images/android-icon-monochrome.png",
+      foregroundImage: "./frontend/assets/images/android-icon-foreground.png",
+      backgroundImage: "./frontend/assets/images/android-icon-background.png",
+      monochromeImage: "./frontend/assets/images/android-icon-monochrome.png",
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
@@ -90,7 +90,7 @@ const config: ExpoConfig & { logoUrl: string } = {
   web: {
     bundler: "metro",
     output: "static",
-    favicon: "./assets/images/favicon.png",
+    favicon: "./frontend/assets/images/favicon.png",
   },
   plugins: [
     "expo-asset",
@@ -98,7 +98,7 @@ const config: ExpoConfig & { logoUrl: string } = {
     [
       "expo-splash-screen",
       {
-        image: "./assets/images/splash-icon.png",
+        image: "./frontend/assets/images/splash-icon.png",
         imageWidth: 200,
         resizeMode: "contain",
         backgroundColor: "#121417",
