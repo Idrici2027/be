@@ -28,6 +28,20 @@ class BirdRecording {
   final double? rmsDbfs;
   final bool hasSignal;
 
+  BirdRecording copyWith({String? imagePath}) => BirdRecording(
+    id: id,
+    birdName: birdName,
+    audioPath: audioPath,
+    imagePath: imagePath ?? this.imagePath,
+    createdAt: createdAt,
+    durationMs: durationMs,
+    sampleRate: sampleRate,
+    peakFrequencyHz: peakFrequencyHz,
+    peakLevelDbfs: peakLevelDbfs,
+    rmsDbfs: rmsDbfs,
+    hasSignal: hasSignal,
+  );
+
   factory BirdRecording.fromJson(Map<String, dynamic> json) {
     return BirdRecording(
       id: _requiredString(json, 'id'),
@@ -45,18 +59,18 @@ class BirdRecording {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'birdName': birdName,
-        'audioPath': audioPath,
-        'imagePath': imagePath,
-        'createdAt': createdAt.toIso8601String(),
-        'durationMs': durationMs,
-        'sampleRate': sampleRate,
-        'peakFrequencyHz': peakFrequencyHz,
-        'peakLevelDbfs': peakLevelDbfs,
-        'rmsDbfs': rmsDbfs,
-        'hasSignal': hasSignal,
-      };
+    'id': id,
+    'birdName': birdName,
+    'audioPath': audioPath,
+    'imagePath': imagePath,
+    'createdAt': createdAt.toIso8601String(),
+    'durationMs': durationMs,
+    'sampleRate': sampleRate,
+    'peakFrequencyHz': peakFrequencyHz,
+    'peakLevelDbfs': peakLevelDbfs,
+    'rmsDbfs': rmsDbfs,
+    'hasSignal': hasSignal,
+  };
 
   static String _requiredString(Map<String, dynamic> json, String key) {
     final value = json[key];
