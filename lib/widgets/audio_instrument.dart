@@ -330,31 +330,31 @@ class _InstrumentPainter extends CustomPainter {
     for (var time = 0; time < frameCount; time++) {
       final frame = frames[time];
       final z = frameCount == 1 ? 0.0 : -0.78 + 1.56 * time / (frameCount - 1);
-      final path = Path();
-      for (var bin = 0; bin < binCount; bin++) {
+      final recency =
+          frameCount == 1 ? 1.0 : 0.54 + 0.36 * time / (frameCount - 1);
+      for (var bin = 1; bin < binCount; bin++) {
+        final previousX = -1 + 2 * (bin - 1) / (binCount - 1);
         final x = -1 + 2 * bin / (binCount - 1);
+        final previous = _project(
+          origin,
+          unit,
+          _Point3(previousX, frame[bin - 1] * 0.96, z),
+        );
         final point = _project(
           origin,
           unit,
           _Point3(x, frame[bin] * 0.96, z),
         );
-        if (bin == 0) {
-          path.moveTo(point.dx, point.dy);
-        } else {
-          path.lineTo(point.dx, point.dy);
-        }
+        final intensity = (frame[bin - 1] + frame[bin]) / 2;
+        canvas.drawLine(
+          previous,
+          point,
+          Paint()
+            ..color = _spectrumColor(intensity).withValues(alpha: recency)
+            ..strokeWidth = time == frameCount - 1 ? 1.45 : 0.9
+            ..strokeCap = StrokeCap.round,
+        );
       }
-      final recency =
-          frameCount == 1 ? 1.0 : 0.54 + 0.36 * time / (frameCount - 1);
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = MantiqColors.signal.withValues(alpha: recency)
-          ..strokeWidth = time == frameCount - 1 ? 1.35 : 0.75
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..style = PaintingStyle.stroke,
-      );
     }
 
     // A few measured temporal contours make depth legible without visual noise.
@@ -416,6 +416,20 @@ class _InstrumentPainter extends CustomPainter {
       origin.dx + x2 * unit * perspective,
       origin.dy - y1 * unit * perspective,
     );
+  }
+
+  Color _spectrumColor(double intensity) {
+    const colors = [
+      Color(0xFF2452C8),
+      Color(0xFF12A9D2),
+      Color(0xFF35C78A),
+      Color(0xFFE7D44A),
+      Color(0xFFFF783D),
+    ];
+    final position = intensity.clamp(0.0, 1.0) * (colors.length - 1);
+    final segment = position.floor().clamp(0, colors.length - 2).toInt();
+    return Color.lerp(
+        colors[segment], colors[segment + 1], position - segment)!;
   }
 
   void _line3d(

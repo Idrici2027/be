@@ -9,10 +9,13 @@ import 'package:record/record.dart';
 import '../audio_analysis.dart';
 import '../design/tokens.dart';
 import '../widgets/audio_instrument.dart';
+import '../widgets/bird_recording_form_dialog.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/generation_notice.dart';
 import '../widgets/hero_section.dart';
 import '../widgets/recording_controls.dart';
+import '../services/bird_library_store.dart';
+import 'bird_library_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -72,6 +75,12 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(_recorder.dispose());
     unawaited(_player.dispose());
     super.dispose();
+  }
+
+  Future<void> _openLibrary() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const BirdLibraryScreen()),
+    );
   }
 
   Future<void> _toggleRecording() async {
@@ -188,8 +197,10 @@ class _HomeScreenState extends State<HomeScreen> {
         _recordedDuration = _elapsed;
         _playbackPosition = Duration.zero;
       });
+      AudioSpectrum? spectrum;
       try {
         final result = WavSpectrumAnalyzer.analyze(bytes);
+        spectrum = result;
         if (!mounted) return;
         setState(() {
           _spectrum = result;
@@ -201,6 +212,11 @@ class _HomeScreenState extends State<HomeScreen> {
       } on FormatException catch (error) {
         if (mounted) setState(() => _analysisMessage = error.message);
       }
+      await _saveRecordingToLibrary(
+        path: path,
+        spectrum: spectrum,
+        duration: spectrum?.duration ?? _elapsed,
+      );
       if (limitReached) {
         _showMessage('اكتمل التسجيل عند بلوغ الحد الوقائي البالغ دقيقة واحدة.');
       }
@@ -214,6 +230,33 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _saveRecordingToLibrary({
+    required String path,
+    required AudioSpectrum? spectrum,
+    required Duration duration,
+  }) async {
+    final details = await showBirdRecordingFormDialog(context);
+    if (!mounted) return;
+    if (details == null) {
+      _showMessage(
+          'بقي التسجيل متاحاً في الجلسة الحالية ولم يُضف إلى المكتبة.');
+      return;
+    }
+    try {
+      final store = await BirdLibraryStore.open();
+      await store.addRecording(
+        birdName: details.birdName,
+        audioPath: path,
+        duration: duration,
+        spectrum: spectrum,
+        imageSourcePath: details.imageSourcePath,
+      );
+      if (mounted) _showMessage('تم حفظ التسجيل في مكتبة الأصوات.');
+    } catch (_) {
+      if (mounted) _showMessage('تعذّر إضافة التسجيل إلى المكتبة المحلية.');
     }
   }
 
@@ -294,7 +337,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const BrandHeader(),
+                  BrandHeader(onOpenLibrary: _openLibrary),
                   const SizedBox(height: 20),
                   const HeroSection(),
                   const SizedBox(height: 20),

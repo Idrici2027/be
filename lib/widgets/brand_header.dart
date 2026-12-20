@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../design/tokens.dart';
 
 class BrandHeader extends StatelessWidget {
-  const BrandHeader({super.key});
+  const BrandHeader({super.key, this.onOpenLibrary});
+
+  final VoidCallback? onOpenLibrary;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +44,16 @@ class BrandHeader extends StatelessWidget {
             ],
           ),
         ),
+        IconButton(
+          key: const Key('open-bird-library'),
+          onPressed: onOpenLibrary,
+          tooltip: 'مكتبة التسجيلات',
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+          padding: EdgeInsets.zero,
+          icon: const Icon(Icons.library_music_outlined, size: 19),
+        ),
+        const SizedBox(width: 3),
         const Row(
           mainAxisSize: MainAxisSize.min,
           children: [
