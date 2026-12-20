@@ -122,33 +122,105 @@ void main() {
     expect(await store.load(), isEmpty);
   });
 
-  test('deletes the JSON entry and its app-local image and WAV files',
-      () async {
-    final audioFile = File('${temporaryRoot.path}/capture.wav');
-    final imageSource = File('${temporaryRoot.path}/bird.jpeg');
-    await audioFile.writeAsBytes(<int>[1, 2, 3]);
-    await imageSource.writeAsBytes(<int>[4, 5, 6]);
+  test('adds or replaces a saved recording photo later', () async {
+    final initialSource = File('${temporaryRoot.path}/initial.png');
+    final replacementSource = File('${temporaryRoot.path}/replacement.jpg');
+    await initialSource.writeAsBytes(<int>[1, 2, 3]);
+    await replacementSource.writeAsBytes(<int>[4, 5, 6, 7]);
     final added = await store.addRecording(
-      birdName: 'سنونو',
-      audioPath: audioFile.path,
-      duration: const Duration(seconds: 1),
-      imageSourcePath: imageSource.path,
+      birdName: 'شحرور',
+      audioPath: '${temporaryRoot.path}/song.wav',
+      duration: const Duration(seconds: 2),
+      imageSourcePath: initialSource.path,
     );
-    final copiedImage = File(added.imagePath!);
+    final oldCopy = File(added.imagePath!);
+
+    final updated = await store.updateImage(
+      id: added.id,
+      imageSourcePath: replacementSource.path,
+    );
+    final reopened = (await store.load()).single;
+
+    expect(updated.imagePath, endsWith('.jpg'));
+    expect(reopened.imagePath, updated.imagePath);
+    expect(await File(updated.imagePath!).readAsBytes(), <int>[4, 5, 6, 7]);
+    expect(await oldCopy.exists(), isFalse);
+    expect(await replacementSource.exists(), isTrue);
+    expect(reopened.birdName, 'شحرور');
+    expect(reopened.audioPath, added.audioPath);
+  });
+
+  test(
+    'deletes the JSON entry and its app-local image and WAV files',
+    () async {
+      final audioFile = File('${temporaryRoot.path}/mantiq_123456789.wav');
+      final imageSource = File('${temporaryRoot.path}/bird.jpeg');
+      await audioFile.writeAsBytes(<int>[1, 2, 3]);
+      await imageSource.writeAsBytes(<int>[4, 5, 6]);
+      final added = await store.addRecording(
+        birdName: 'سنونو',
+        audioPath: audioFile.path,
+        duration: const Duration(seconds: 1),
+        imageSourcePath: imageSource.path,
+      );
+      final copiedImage = File(added.imagePath!);
+
+      await store.deleteRecording(added.id);
+
+      expect(await store.load(), isEmpty);
+      expect(await audioFile.exists(), isFalse);
+      expect(await copiedImage.exists(), isFalse);
+      expect(await imageSource.exists(), isTrue);
+    },
+  );
+
+  test(
+    'does not delete an unrelated file from the documents directory',
+    () async {
+      final userFile = File('${temporaryRoot.path}/notes.wav');
+      await userFile.writeAsBytes(<int>[8, 9, 10]);
+      final added = await store.addRecording(
+        birdName: 'ملف ليس تابعاً للتطبيق',
+        audioPath: userFile.path,
+        duration: const Duration(seconds: 1),
+      );
+
+      await store.deleteRecording(added.id);
+
+      expect(await store.load(), isEmpty);
+      expect(await userFile.exists(), isTrue);
+      expect(await userFile.readAsBytes(), <int>[8, 9, 10]);
+    },
+  );
+
+  test('does not delete symbolic links named like app recordings', () async {
+    final target = File('${temporaryRoot.path}/keep.wav');
+    final link = Link('${temporaryRoot.path}/mantiq_987654321.wav');
+    await target.writeAsBytes(<int>[11, 12, 13]);
+    await link.create(target.path);
+    final added = await store.addRecording(
+      birdName: 'رابط رمزي',
+      audioPath: link.path,
+      duration: const Duration(seconds: 1),
+    );
 
     await store.deleteRecording(added.id);
 
     expect(await store.load(), isEmpty);
-    expect(await audioFile.exists(), isFalse);
-    expect(await copiedImage.exists(), isFalse);
-    expect(await imageSource.exists(), isTrue);
+    expect(await link.exists(), isTrue);
+    expect(await target.exists(), isTrue);
+    expect(await target.readAsBytes(), <int>[11, 12, 13]);
   });
 
-  test('reports corrupt JSON rather than silently treating it as empty',
-      () async {
-    await libraryDirectory.create(recursive: true);
-    await File('${libraryDirectory.path}/birds.json').writeAsString('{broken');
+  test(
+    'reports corrupt JSON rather than silently treating it as empty',
+    () async {
+      await libraryDirectory.create(recursive: true);
+      await File(
+        '${libraryDirectory.path}/birds.json',
+      ).writeAsString('{broken');
 
-    await expectLater(store.load(), throwsA(isA<FormatException>()));
-  });
+      await expectLater(store.load(), throwsA(isA<FormatException>()));
+    },
+  );
 }

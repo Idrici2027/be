@@ -16,7 +16,7 @@ class BirdLibraryScreen extends StatefulWidget {
 
   final BirdLibraryStore? store;
   final Widget Function(BirdRecording first, BirdRecording second)?
-      comparisonScreenBuilder;
+  comparisonScreenBuilder;
 
   @override
   State<BirdLibraryScreen> createState() => _BirdLibraryScreenState();
@@ -26,13 +26,15 @@ class _BirdLibraryScreenState extends State<BirdLibraryScreen> {
   late final Future<BirdLibraryStore> _storeFuture;
   late Future<List<BirdRecording>> _recordsFuture;
   final Set<String> _selectedIds = <String>{};
+  final Set<String> _deletingIds = <String>{};
 
   @override
   void initState() {
     super.initState();
     final store = widget.store;
-    _storeFuture =
-        store == null ? BirdLibraryStore.open() : Future.value(store);
+    _storeFuture = store == null
+        ? BirdLibraryStore.open()
+        : Future.value(store);
     _recordsFuture = _loadRecords();
   }
 
@@ -56,12 +58,58 @@ class _BirdLibraryScreenState extends State<BirdLibraryScreen> {
   }
 
   Future<void> _openDetails(BirdRecording recording) async {
+    final store = await _storeFuture;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => BirdRecordingDetailScreen(recording: recording),
+        builder: (_) =>
+            BirdRecordingDetailScreen(recording: recording, store: store),
       ),
     );
     if (mounted) _refresh();
+  }
+
+  Future<void> _confirmDelete(BirdRecording recording) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('حذف التسجيل؟'),
+        content: Text(
+          'سيُحذف تسجيل «${recording.birdName}» وصورته المحلية من هذا الجهاز.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton.tonal(
+            key: Key('confirm-delete-${recording.id}'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDelete != true || !mounted) return;
+
+    setState(() => _deletingIds.add(recording.id));
+    try {
+      await (await _storeFuture).deleteRecording(recording.id);
+      if (!mounted) return;
+      setState(() {
+        _selectedIds.remove(recording.id);
+        _deletingIds.remove(recording.id);
+        _recordsFuture = _loadRecords();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('حُذف تسجيل «${recording.birdName}».')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _deletingIds.remove(recording.id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذّر حذف التسجيل من التخزين المحلي.')),
+      );
+    }
   }
 
   Future<void> _compare(List<BirdRecording> records) async {
@@ -72,14 +120,8 @@ class _BirdLibraryScreenState extends State<BirdLibraryScreen> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) =>
-            widget.comparisonScreenBuilder?.call(
-              selected[0],
-              selected[1],
-            ) ??
-            BirdComparisonScreen(
-              first: selected[0],
-              second: selected[1],
-            ),
+            widget.comparisonScreenBuilder?.call(selected[0], selected[1]) ??
+            BirdComparisonScreen(first: selected[0], second: selected[1]),
       ),
     );
   }
@@ -87,10 +129,7 @@ class _BirdLibraryScreenState extends State<BirdLibraryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('مكتبة التسجيلات'),
-        centerTitle: false,
-      ),
+      appBar: AppBar(title: const Text('مكتبة التسجيلات'), centerTitle: false),
       body: SafeArea(
         child: FutureBuilder<List<BirdRecording>>(
           future: _recordsFuture,
@@ -144,8 +183,12 @@ class _BirdLibraryScreenState extends State<BirdLibraryScreen> {
                 Expanded(
                   child: ListView.separated(
                     key: const Key('bird-recording-library'),
-                    padding:
-                        const EdgeInsetsDirectional.fromSTEB(16, 2, 16, 14),
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      16,
+                      2,
+                      16,
+                      14,
+                    ),
                     itemCount: records.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
@@ -153,8 +196,10 @@ class _BirdLibraryScreenState extends State<BirdLibraryScreen> {
                       return _BirdRecordingCard(
                         recording: recording,
                         selected: _selectedIds.contains(recording.id),
+                        deleting: _deletingIds.contains(recording.id),
                         onSelect: () => _toggleSelection(recording),
                         onOpen: () => _openDetails(recording),
+                        onDelete: () => _confirmDelete(recording),
                       );
                     },
                   ),
@@ -190,14 +235,18 @@ class _BirdRecordingCard extends StatelessWidget {
   const _BirdRecordingCard({
     required this.recording,
     required this.selected,
+    required this.deleting,
     required this.onSelect,
     required this.onOpen,
+    required this.onDelete,
   });
 
   final BirdRecording recording;
   final bool selected;
+  final bool deleting;
   final VoidCallback onSelect;
   final VoidCallback onOpen;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -226,6 +275,31 @@ class _BirdRecordingCard extends StatelessWidget {
                     onChanged: (_) => onSelect(),
                     semanticLabel: 'اختيار ${recording.birdName} للمقارنة',
                     visualDensity: VisualDensity.compact,
+                  ),
+                ),
+              ),
+              PositionedDirectional(
+                top: 3,
+                start: 4,
+                child: Material(
+                  color: MantiqColors.canvas.withValues(alpha: 0.82),
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    key: Key('delete-${recording.id}'),
+                    tooltip: 'حذف التسجيل',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: deleting ? null : onDelete,
+                    icon: deleting
+                        ? const SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(
+                            Icons.delete_outline_rounded,
+                            color: MantiqColors.recording,
+                            size: 19,
+                          ),
                   ),
                 ),
               ),
@@ -280,25 +354,25 @@ class _TinyMetric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(color: MantiqColors.quiet, fontSize: 9),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            textDirection: TextDirection.ltr,
-            style: const TextStyle(
-              color: MantiqColors.ink,
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      );
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(color: MantiqColors.quiet, fontSize: 9),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        value,
+        textDirection: TextDirection.ltr,
+        style: const TextStyle(
+          color: MantiqColors.ink,
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    ],
+  );
 }
 
 class _LibraryMessage extends StatelessWidget {
@@ -318,41 +392,38 @@ class _LibraryMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: MantiqColors.signal, size: 30),
-              const SizedBox(height: 14),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: MantiqColors.ink,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: MantiqColors.secondary,
-                  fontSize: 12,
-                  height: 1.65,
-                ),
-              ),
-              if (actionLabel != null) ...[
-                const SizedBox(height: 14),
-                OutlinedButton(
-                  onPressed: onAction,
-                  child: Text(actionLabel!),
-                ),
-              ],
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: MantiqColors.signal, size: 30),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: MantiqColors.ink,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-      );
+          const SizedBox(height: 8),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: MantiqColors.secondary,
+              fontSize: 12,
+              height: 1.65,
+            ),
+          ),
+          if (actionLabel != null) ...[
+            const SizedBox(height: 14),
+            OutlinedButton(onPressed: onAction, child: Text(actionLabel!)),
+          ],
+        ],
+      ),
+    ),
+  );
 }

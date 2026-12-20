@@ -28,13 +28,11 @@ class BirdLibraryStore {
     '.tiff',
   };
 
-  Directory get _imagesDirectory => Directory(
-        '${directory.path}${Platform.pathSeparator}images',
-      );
+  Directory get _imagesDirectory =>
+      Directory('${directory.path}${Platform.pathSeparator}images');
 
-  File get _metadataFile => File(
-        '${directory.path}${Platform.pathSeparator}$_metadataFileName',
-      );
+  File get _metadataFile =>
+      File('${directory.path}${Platform.pathSeparator}$_metadataFileName');
 
   /// Opens the app-private `bird_library` directory, creating it if needed.
   static Future<BirdLibraryStore> open() async {
@@ -81,9 +79,7 @@ class BirdLibraryStore {
         );
       }
       try {
-        records.add(
-          BirdRecording.fromJson(Map<String, dynamic>.from(value)),
-        );
+        records.add(BirdRecording.fromJson(Map<String, dynamic>.from(value)));
       } on FormatException catch (error) {
         throw FormatException(
           'ملف مكتبة الطيور تالف عند السجل رقم ${index + 1}: ${error.message}',
@@ -110,7 +106,10 @@ class BirdLibraryStore {
     final name = birdName.trim();
     if (name.isEmpty) {
       throw ArgumentError.value(
-          birdName, 'birdName', 'لا يمكن أن يكون فارغاً.');
+        birdName,
+        'birdName',
+        'لا يمكن أن يكون فارغاً.',
+      );
     }
 
     await directory.create(recursive: true);
@@ -159,6 +158,50 @@ class BirdLibraryStore {
     return recording;
   }
 
+  /// Copies a user-selected photo into app storage and updates one record.
+  Future<BirdRecording> updateImage({
+    required String id,
+    required String imageSourcePath,
+  }) async {
+    final records = await load();
+    final index = records.indexWhere((record) => record.id == id);
+    if (index < 0) throw StateError('لم يُعثر على التسجيل المطلوب.');
+
+    final source = File(imageSourcePath);
+    if (!await source.exists()) {
+      throw FileSystemException(
+        'ملف الصورة المختارة غير موجود.',
+        imageSourcePath,
+      );
+    }
+
+    await _imagesDirectory.create(recursive: true);
+    final newImage = File(
+      '${_imagesDirectory.path}${Platform.pathSeparator}'
+      '${_createUniqueId(records)}${_imageExtension(source.path)}',
+    );
+    await source.copy(newImage.path);
+
+    final previousImagePath = records[index].imagePath;
+    records[index] = records[index].copyWith(imagePath: newImage.path);
+    try {
+      await _writeAtomically(records);
+    } catch (_) {
+      if (await newImage.exists()) await newImage.delete();
+      rethrow;
+    }
+
+    if (previousImagePath != null) {
+      try {
+        await _deleteIfInside(previousImagePath, _imagesDirectory);
+      } catch (_) {
+        // The new image and metadata are already committed; a stale old copy
+        // must not turn a successful image update into a reported failure.
+      }
+    }
+    return records[index];
+  }
+
   /// Removes the entry and its locally managed image and audio files.
   Future<void> deleteRecording(String id) async {
     final records = await load();
@@ -171,19 +214,40 @@ class BirdLibraryStore {
     for (final record in removed) {
       final imagePath = record.imagePath;
       if (imagePath != null) {
-        await _deleteIfInside(imagePath, _imagesDirectory);
+        try {
+          await _deleteIfInside(imagePath, _imagesDirectory);
+        } catch (_) {
+          // Metadata is already removed; orphan cleanup is best-effort.
+        }
       }
-      // open() places bird_library under the app documents directory. Using
-      // that parent permits deletion of app-owned recordings beside the JSON,
-      // while declining arbitrary paths elsewhere on the device.
-      await _deleteIfInside(record.audioPath, directory.parent);
+      try {
+        await _deleteManagedAudio(record.audioPath);
+      } catch (_) {
+        // Never report the committed metadata deletion as failed due to cleanup.
+      }
     }
+  }
+
+  /// Deletes only WAV files named by this app's recorder in Documents.
+  /// Records may contain arbitrary paths, so being below Documents alone is
+  /// not enough to establish ownership of a file.
+  Future<void> _deleteManagedAudio(String path) async {
+    final file = File(path).absolute;
+    final documentsPath = _normalizePath(directory.parent.path);
+    if (_normalizePath(file.parent.path) != documentsPath) return;
+    if (!RegExp(r'^mantiq_\d+\.wav$').hasMatch(file.uri.pathSegments.last)) {
+      return;
+    }
+    final type = await FileSystemEntity.type(file.path, followLinks: false);
+    if (type != FileSystemEntityType.file) return;
+    if (await file.exists()) await file.delete();
   }
 
   Future<void> _writeAtomically(List<BirdRecording> records) async {
     await directory.create(recursive: true);
-    final payload =
-        jsonEncode(records.map((record) => record.toJson()).toList());
+    final payload = jsonEncode(
+      records.map((record) => record.toJson()).toList(),
+    );
     final temporary = File(
       '${directory.path}${Platform.pathSeparator}'
       '.$_metadataFileName.${_createUniqueId(const <BirdRecording>[])}.tmp',
@@ -202,7 +266,8 @@ class BirdLibraryStore {
     final knownIds = records.map((record) => record.id).toSet();
     final random = Random.secure();
     while (true) {
-      final id = 'bird_${DateTime.now().microsecondsSinceEpoch}_'
+      final id =
+          'bird_${DateTime.now().microsecondsSinceEpoch}_'
           '${random.nextInt(1 << 32).toRadixString(16)}';
       final possibleImage = File(
         '${_imagesDirectory.path}${Platform.pathSeparator}$id.img',

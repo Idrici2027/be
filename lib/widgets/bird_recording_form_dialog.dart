@@ -53,9 +53,9 @@ class _BirdRecordingFormDialogState extends State<_BirdRecordingFormDialog> {
       if (mounted && image != null) setState(() => _imagePath = image.path);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذّر فتح معرض الصور.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('تعذّر فتح معرض الصور.')));
     } finally {
       if (mounted) setState(() => _pickingImage = false);
     }
@@ -68,10 +68,7 @@ class _BirdRecordingFormDialogState extends State<_BirdRecordingFormDialog> {
       return;
     }
     Navigator.of(context).pop(
-      BirdRecordingDetails(
-        birdName: birdName,
-        imageSourcePath: _imagePath,
-      ),
+      BirdRecordingDetails(birdName: birdName, imageSourcePath: _imagePath),
     );
   }
 
@@ -88,7 +85,7 @@ class _BirdRecordingFormDialogState extends State<_BirdRecordingFormDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'اسم يكتبه المستخدم؛ لا يتعرّف التطبيق تلقائياً على نوع الطائر.',
+                'اكتب اسم التسجيل بنفسك، ويمكنك إضافة صورة الآن أو لاحقاً من صفحة التفاصيل.',
                 style: TextStyle(
                   color: MantiqColors.secondary,
                   fontSize: 12,
@@ -167,8 +164,12 @@ class _BirdRecordingFormDialogState extends State<_BirdRecordingFormDialog> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 1.6),
                       )
-                    : const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                label: Text(_imagePath == null ? 'اختر صورة' : 'تغيير الصورة'),
+                    : const Icon(Icons.add_photo_alternate_outlined, size: 20),
+                label: Text(
+                  _imagePath == null
+                      ? 'إضافة صورة للطائر'
+                      : 'تغيير صورة الطائر',
+                ),
               ),
             ],
           ),

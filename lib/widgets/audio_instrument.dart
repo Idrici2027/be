@@ -15,6 +15,7 @@ class AudioInstrument extends StatefulWidget {
     required this.isPlaying,
     required this.playbackPosition,
     required this.height,
+    this.compact = false,
   });
 
   final List<List<double>> frames;
@@ -25,6 +26,7 @@ class AudioInstrument extends StatefulWidget {
   final bool isPlaying;
   final Duration playbackPosition;
   final double height;
+  final bool compact;
 
   bool get hasSpectrum => frames.isNotEmpty && frames.first.isNotEmpty;
   bool get hasSignal =>
@@ -45,8 +47,10 @@ class _AudioInstrumentState extends State<AudioInstrument> {
   void _onScaleUpdate(ScaleUpdateDetails details) {
     setState(() {
       _rotationY += details.focalPointDelta.dx * 0.006;
-      _rotationX =
-          (_rotationX + details.focalPointDelta.dy * 0.006).clamp(-1.15, 1.15);
+      _rotationX = (_rotationX + details.focalPointDelta.dy * 0.006).clamp(
+        -1.15,
+        1.15,
+      );
       if (details.pointerCount > 1) {
         final ratio = details.scale / _previousGestureScale;
         _zoom = (_zoom * ratio).clamp(0.76, 1.5);
@@ -60,66 +64,68 @@ class _AudioInstrumentState extends State<AudioInstrument> {
     final stateLabel = widget.isRecording
         ? 'تسجيل · تحليل الطيف بعد الحفظ'
         : widget.hasSignal
-            ? 'تحليل WAV'
-            : widget.hasSavedSample
-                ? 'عينة محفوظة · لا إشارة'
-                : 'بانتظار عينة';
+        ? 'تحليل WAV'
+        : widget.hasSavedSample
+        ? 'عينة محفوظة · لا إشارة'
+        : 'بانتظار عينة';
     final sampleRate = widget.sampleRate;
     final maxFrequency = sampleRate == null ? null : sampleRate / 2;
     final progress =
         widget.duration == null || widget.duration!.inMicroseconds == 0
-            ? 0.0
-            : (widget.playbackPosition.inMicroseconds /
-                    widget.duration!.inMicroseconds)
-                .clamp(0.0, 1.0)
-                .toDouble();
+        ? 0.0
+        : (widget.playbackPosition.inMicroseconds /
+                  widget.duration!.inMicroseconds)
+              .clamp(0.0, 1.0)
+              .toDouble();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            const Text(
-              '01',
-              textDirection: TextDirection.ltr,
-              style: TextStyle(
-                color: MantiqColors.peak,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
-              ),
-            ),
-            const SizedBox(width: MantiqSpace.xs),
-            const Expanded(
-              child: Text(
-                'بصمة الطيف',
+        if (!widget.compact)
+          Row(
+            children: [
+              const Text(
+                '01',
+                textDirection: TextDirection.ltr,
                 style: TextStyle(
-                  color: MantiqColors.ink,
-                  fontSize: 15,
+                  color: MantiqColors.peak,
+                  fontSize: 10,
                   fontWeight: FontWeight.w600,
+                  letterSpacing: 0.8,
                 ),
               ),
-            ),
-            Text(
-              stateLabel,
-              style: TextStyle(
-                color: widget.isRecording
-                    ? MantiqColors.recording
-                    : MantiqColors.quiet,
-                fontSize: 10,
+              const SizedBox(width: MantiqSpace.xs),
+              const Expanded(
+                child: Text(
+                  'بصمة الطيف',
+                  style: TextStyle(
+                    color: MantiqColors.ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: MantiqSpace.sm),
+              Text(
+                stateLabel,
+                style: TextStyle(
+                  color: widget.isRecording
+                      ? MantiqColors.recording
+                      : MantiqColors.quiet,
+                  fontSize: 10,
+                ),
+              ),
+            ],
+          ),
+        if (!widget.compact) const SizedBox(height: MantiqSpace.sm),
         Container(
           height: widget.height,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: MantiqColors.plot,
             border: Border.symmetric(
-              horizontal:
-                  BorderSide(color: MantiqColors.rule.withValues(alpha: 0.8)),
+              horizontal: BorderSide(
+                color: MantiqColors.rule.withValues(alpha: 0.8),
+              ),
             ),
           ),
           child: GestureDetector(
@@ -147,7 +153,9 @@ class _AudioInstrumentState extends State<AudioInstrument> {
                   top: 11,
                   right: 12,
                   child: _ChartLabel(
-                    widget.hasSavedSample
+                    widget.compact
+                        ? 'تردد · شدة · زمن'
+                        : widget.hasSavedSample
                         ? 'X تردد · Y شدة نسبية · Z زمن'
                         : 'X · Y · Z',
                   ),
@@ -156,7 +164,11 @@ class _AudioInstrumentState extends State<AudioInstrument> {
                   top: 11,
                   left: 12,
                   child: _ChartLabel(
-                    widget.hasSavedSample ? 'WAV / PCM' : 'معاينة المحاور',
+                    widget.compact
+                        ? 'WAV'
+                        : widget.hasSavedSample
+                        ? 'WAV / PCM'
+                        : 'معاينة المحاور',
                     color: widget.hasSavedSample
                         ? MantiqColors.signal
                         : MantiqColors.quiet,
@@ -184,8 +196,8 @@ class _AudioInstrumentState extends State<AudioInstrument> {
                               widget.isRecording
                                   ? 'سيظهر الطيف بعد حفظ العينة'
                                   : widget.hasSavedSample
-                                      ? 'عينة WAV محفوظة · لا توجد إشارة فوق مستوى الصمت'
-                                      : 'شبكة معاينة فقط · لا توجد بيانات صوتية بعد',
+                                  ? 'عينة WAV محفوظة · لا توجد إشارة فوق مستوى الصمت'
+                                  : 'شبكة معاينة فقط · لا توجد بيانات صوتية بعد',
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 color: MantiqColors.secondary,
@@ -202,7 +214,9 @@ class _AudioInstrumentState extends State<AudioInstrument> {
                   bottom: 10,
                   right: 12,
                   child: _ChartLabel(
-                    maxFrequency == null
+                    widget.compact
+                        ? 'Hz'
+                        : maxFrequency == null
                         ? 'التردد · Hz'
                         : '0 — ${(maxFrequency / 1000).toStringAsFixed(1)} kHz',
                   ),
@@ -211,33 +225,39 @@ class _AudioInstrumentState extends State<AudioInstrument> {
                   bottom: 10,
                   left: 12,
                   child: _ChartLabel(
-                    widget.hasSignal ? 'السعة النسبية' : 'شدة',
+                    widget.compact
+                        ? 'طيف'
+                        : widget.hasSignal
+                        ? 'السعة النسبية'
+                        : 'شدة',
                   ),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 7),
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'اسحب لتدوير المشهد · إصبعان للتكبير',
-                style: TextStyle(color: MantiqColors.quiet, fontSize: 10),
-              ),
-            ),
-            if (widget.hasSavedSample && widget.duration != null)
-              Text(
-                'زمن العينة ${_formatDuration(widget.duration!)}',
-                style: const TextStyle(
-                  color: MantiqColors.secondary,
-                  fontSize: 10,
-                  fontFeatures: [FontFeature.tabularFigures()],
+        if (!widget.compact) ...[
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'اسحب لتدوير المشهد · إصبعان للتكبير',
+                  style: TextStyle(color: MantiqColors.quiet, fontSize: 10),
                 ),
               ),
-          ],
-        ),
+              if (widget.hasSavedSample && widget.duration != null)
+                Text(
+                  'زمن العينة ${_formatDuration(widget.duration!)}',
+                  style: const TextStyle(
+                    color: MantiqColors.secondary,
+                    fontSize: 10,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -257,14 +277,14 @@ class _ChartLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontSize: 9,
-          height: 1.2,
-          fontWeight: FontWeight.w500,
-        ),
-      );
+    text,
+    style: TextStyle(
+      color: color,
+      fontSize: 9,
+      height: 1.2,
+      fontWeight: FontWeight.w500,
+    ),
+  );
 }
 
 class _InstrumentPainter extends CustomPainter {
@@ -304,22 +324,58 @@ class _InstrumentPainter extends CustomPainter {
 
     for (var step = 0; step <= 4; step++) {
       final gridValue = -1 + step * 0.5;
-      _line3d(canvas, origin, unit, _Point3(gridValue, 0, -0.82),
-          _Point3(gridValue, 0, 0.82), gridPaint);
-      _line3d(canvas, origin, unit, _Point3(-1, 0, gridValue * 0.82),
-          _Point3(1, 0, gridValue * 0.82), gridPaint);
+      _line3d(
+        canvas,
+        origin,
+        unit,
+        _Point3(gridValue, 0, -0.82),
+        _Point3(gridValue, 0, 0.82),
+        gridPaint,
+      );
+      _line3d(
+        canvas,
+        origin,
+        unit,
+        _Point3(-1, 0, gridValue * 0.82),
+        _Point3(1, 0, gridValue * 0.82),
+        gridPaint,
+      );
     }
     for (var step = 1; step <= 3; step++) {
       final level = step * 0.25;
-      _line3d(canvas, origin, unit, _Point3(-1, level, -0.82),
-          _Point3(-1, level, 0.82), gridPaint);
+      _line3d(
+        canvas,
+        origin,
+        unit,
+        _Point3(-1, level, -0.82),
+        _Point3(-1, level, 0.82),
+        gridPaint,
+      );
     }
-    _line3d(canvas, origin, unit, const _Point3(-1.08, 0, 0),
-        const _Point3(1.08, 0, 0), xAxisPaint);
-    _line3d(canvas, origin, unit, const _Point3(-1, 0, -0.82),
-        const _Point3(-1, 1.08, -0.82), yAxisPaint);
-    _line3d(canvas, origin, unit, const _Point3(-1, 0, -0.9),
-        const _Point3(-1, 0, 0.9), zAxisPaint);
+    _line3d(
+      canvas,
+      origin,
+      unit,
+      const _Point3(-1.08, 0, 0),
+      const _Point3(1.08, 0, 0),
+      xAxisPaint,
+    );
+    _line3d(
+      canvas,
+      origin,
+      unit,
+      const _Point3(-1, 0, -0.82),
+      const _Point3(-1, 1.08, -0.82),
+      yAxisPaint,
+    );
+    _line3d(
+      canvas,
+      origin,
+      unit,
+      const _Point3(-1, 0, -0.9),
+      const _Point3(-1, 0, 0.9),
+      zAxisPaint,
+    );
 
     if (frames.isEmpty || frames.first.isEmpty) return;
     final frameCount = frames.length;
@@ -330,8 +386,9 @@ class _InstrumentPainter extends CustomPainter {
     for (var time = 0; time < frameCount; time++) {
       final frame = frames[time];
       final z = frameCount == 1 ? 0.0 : -0.78 + 1.56 * time / (frameCount - 1);
-      final recency =
-          frameCount == 1 ? 1.0 : 0.54 + 0.36 * time / (frameCount - 1);
+      final recency = frameCount == 1
+          ? 1.0
+          : 0.54 + 0.36 * time / (frameCount - 1);
       for (var bin = 1; bin < binCount; bin++) {
         final previousX = -1 + 2 * (bin - 1) / (binCount - 1);
         final x = -1 + 2 * bin / (binCount - 1);
@@ -340,11 +397,7 @@ class _InstrumentPainter extends CustomPainter {
           unit,
           _Point3(previousX, frame[bin - 1] * 0.96, z),
         );
-        final point = _project(
-          origin,
-          unit,
-          _Point3(x, frame[bin] * 0.96, z),
-        );
+        final point = _project(origin, unit, _Point3(x, frame[bin] * 0.96, z));
         final intensity = (frame[bin - 1] + frame[bin]) / 2;
         canvas.drawLine(
           previous,
@@ -362,8 +415,9 @@ class _InstrumentPainter extends CustomPainter {
     for (var bin = 0; bin < binCount; bin += timeStep) {
       final path = Path();
       for (var time = 0; time < frameCount; time++) {
-        final z =
-            frameCount == 1 ? 0.0 : -0.78 + 1.56 * time / (frameCount - 1);
+        final z = frameCount == 1
+            ? 0.0
+            : -0.78 + 1.56 * time / (frameCount - 1);
         final point = _project(
           origin,
           unit,
@@ -385,9 +439,10 @@ class _InstrumentPainter extends CustomPainter {
     }
 
     if (showPlaybackCursor && frameCount > 1) {
-      final frameIndex = (playbackProgress * (frameCount - 1))
-          .round()
-          .clamp(0, frameCount - 1);
+      final frameIndex = (playbackProgress * (frameCount - 1)).round().clamp(
+        0,
+        frameCount - 1,
+      );
       final z = -0.78 + 1.56 * frameIndex / (frameCount - 1);
       _line3d(
         canvas,
@@ -429,7 +484,10 @@ class _InstrumentPainter extends CustomPainter {
     final position = intensity.clamp(0.0, 1.0) * (colors.length - 1);
     final segment = position.floor().clamp(0, colors.length - 2).toInt();
     return Color.lerp(
-        colors[segment], colors[segment + 1], position - segment)!;
+      colors[segment],
+      colors[segment + 1],
+      position - segment,
+    )!;
   }
 
   void _line3d(
